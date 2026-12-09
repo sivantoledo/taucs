@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <sys/stat.h>
+
 #include "taucs_structure.h"
 
 #define INPUT_LEN 1024
@@ -241,8 +243,10 @@ void emit_configfile(char* configuration_name)
     sprintf(name,"%s%c%s",  configdir,pathsep,ostype);
 
   if (win32) {
+#ifdef _WIN32
     mkdir(configdir);
     mkdir(name);
+#endif
   }
   else {
     mkdir(configdir,0777);
@@ -300,8 +304,10 @@ void emit_makefile(char* configuration_name)
     sprintf(name,"%s%c%s",  configdir,pathsep,ostype);
 
   if (win32) {
+#ifdef _WIN32
     mkdir(configdir);
     mkdir(name);
+#endif
   }
   else {
     mkdir(configdir,0777);
