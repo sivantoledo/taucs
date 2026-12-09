@@ -22,6 +22,33 @@ if [ ${OSTYPE:-fail} = "linux-gnu" ] ; then
   OSTYPE=linux
 fi
 
+
+# with our usage.
+
+# On SGI IRIX systems, OSTYPE is not set
+# (at least in Tel-Aviv University)
+
+if [ \( ${OSTYPE:-fail} = "fail" \) -a \( `uname` = "IRIX64" \) ] ; then
+    OSTYPE=irix
+fi
+
+# On Linux OSTYPE is usually set to "linux",
+# but if it is not set (or if the user unsets it),
+# /bin/sh supplies its own politically-correct,
+# string, which we need to normalize.
+
+if [ ${OSTYPE:-fail} = "linux-gnu" ] ; then
+    OSTYPE=linux
+fi
+
+# On macOS, bash sets OSTYPE to darwinNN (NN = Darwin kernel
+# version, e.g. darwin25), and zsh to darwinNN.M. Strip the
+# version so the name stays stable across macOS releases.
+
+case ${OSTYPE:-fail} in
+  darwin*) OSTYPE=darwin ;;
+esac    
+
 # If OSTYPE is still not set, we try to set it
 # from uname, folding to lower case. This should sometimes
 # work, but sometimes uname returns a value that is
