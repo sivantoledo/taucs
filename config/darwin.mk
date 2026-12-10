@@ -1,23 +1,25 @@
 #########################################################
-# Linux                                                 #
+# macOS (Darwin), Apple Silicon or Intel, with Homebrew #
 #########################################################
 OBJEXT=.o
 LIBEXT=.a
-EXEEXT= 
-F2CEXT=.c
+EXEEXT=
+F2CEXT=.f
 PATHSEP=/
 DEFFLG=-D
 
-#CC        = gcc
-CFLAGS    = -O3
+BREW      := $(shell brew --prefix)
+
+CC        = clang
+CFLAGS    = -O3 -I$(BREW)/include
 COUTFLG   = -o ./
 
-FC        = $(CC)
-FFLAGS    = $(CFLAGS)
+FC        = gfortran
+FFLAGS    = -O3
 FOUTFLG   = $(COUTFLG)
 
-LD        = $(CC) 
-LDFLAGS   = $(CFLAGS)
+LD        = $(CC)
+LDFLAGS   = -O3
 LOUTFLG   = $(COUTFLG)
 
 AR        = ar -cr
@@ -26,16 +28,12 @@ AOUTFLG   =
 RANLIB    = ranlib
 RM        = rm -rf
 
-LIBBLAS   = -framework vecLib
-LIBLAPACK = 
-LIBMETIS  = -Lexternal/lib/darwin -lmetis
+LIBBLAS   = -framework Accelerate
+LIBLAPACK =
+LIBMETIS  = -L$(BREW)/lib -lmetis
 
-LIBF77 = -Lexternal/lib/darwin -lf2c
-# crypto is for ftime, which is used by the timing routines
-# the documentation says its in libcompat, but on my system
-# there is no libcompat, but libcrypto provides it
-LIBC   = -lm -lcrypto
-
+LIBF77    = -L$(BREW)/lib/gcc/current -lgfortran
+LIBC      = -lm
 #########################################################
 
 
