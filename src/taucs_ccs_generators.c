@@ -443,7 +443,8 @@ taucs_ccs_generate_rrn(int X, int Y, int Z, double drop_probability, double rmin
 	(m->values.d/*taucs_values*/)[ip]= D[j]; 
 	ip++;
 
-	if (jw != j != -1) {
+	/* following line was "if (jw != j != -1) {", clearly wrong, fixed (December 2026) */
+	if (jw != j && jw != -1) {
 	  if (jw > j) {
 	    v = -1.0;
 	    v = ((double)rand()/(double)RAND_MAX) > 0.99 ? -1.0 : -rmin;
