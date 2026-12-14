@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <assert.h>
+#include <limits.h>
 #include <string.h>
 #include <math.h>
 
@@ -479,6 +480,22 @@ taucs_dtl(ccs_read_ijv)(char* ijvfilename,int flags)
     }
 #endif
 
+    /*
+      The following check is by Claude based on a vulnerability report from
+      Deus Rex
+    */
+    /* Indices are 1-based. Reject anything that is not in [1, INT_MAX-1]
+       before converting to int: a zero/negative index would be used as a
+       negative array subscript below, and converting a huge value or NaN
+       to int is undefined behavior. NaN fails both comparisons. */
+    if (!(di >= 1.0 && di < (double) INT_MAX &&
+          dj >= 1.0 && dj < (double) INT_MAX)) {
+      taucs_printf("taucs_ccs_read: entry %d has an invalid index (%g,%g)\n",
+                   nnz+1, di, dj);
+      fclose(f);
+      taucs_free(is); taucs_free(js); taucs_free(vs);
+      return NULL;
+    }
     is[nnz] = (int)di; js[nnz] = (int)dj; vs[nnz] = dv;/*omer*/
     /* we read the lower part */
     if ((flags & TAUCS_SYMMETRIC) && is[nnz] < js[nnz]) continue; 
@@ -524,7 +541,7 @@ taucs_dtl(ccs_read_ijv)(char* ijvfilename,int flags)
   m->colptr = (int*)    taucs_malloc((ncols+1) * sizeof(int));
   m->rowind = (int*)    taucs_malloc(nnz       * sizeof(int));
   m->taucs_values = (taucs_datatype*) taucs_malloc(nnz * sizeof(taucs_datatype));
-  if (!clen || !(m->colptr) || !(m->rowind) || !(m->rowind)) {
+  if (!clen || !(m->colptr) || !(m->rowind) || !(m->taucs_values)) {
     taucs_printf("taucs_ccs_read_ijv: out of memory: ncols=%d nnz=%d\n",ncols,nnz);
     taucs_free(clen); taucs_free(m->colptr); taucs_free(m->rowind); 
     taucs_free(m->taucs_values);
@@ -693,6 +710,18 @@ taucs_dtl(ccs_read_mtx)(char* filename,int flags)
     }
 #endif
 
+    /* Indices are 1-based. Reject anything that is not in [1, INT_MAX-1]
+       before converting to int: a zero/negative index would be used as a
+       negative array subscript below, and converting a huge value or NaN
+       to int is undefined behavior. NaN fails both comparisons. */
+    if (!(di >= 1.0 && di < (double) INT_MAX &&
+          dj >= 1.0 && dj < (double) INT_MAX)) {
+      taucs_printf("taucs_ccs_read: entry %d has an invalid index (%g,%g)\n",
+                   nnz+1, di, dj);
+      fclose(f);
+      taucs_free(is); taucs_free(js); taucs_free(vs);
+      return NULL;
+    }
     is[nnz] = (int)di; js[nnz] = (int)dj; vs[nnz] = dv;/*omer*/
     /* upper or lower might be stored, we use lower */
     if ((flags & TAUCS_SYMMETRIC) && is[nnz] < js[nnz]) {
@@ -760,7 +789,7 @@ taucs_dtl(ccs_read_mtx)(char* filename,int flags)
   m->colptr = (int*)    taucs_malloc((ncols+1) * sizeof(int));
   m->rowind = (int*)    taucs_malloc(nnz       * sizeof(int));
   m->taucs_values = (taucs_datatype*) taucs_malloc(nnz * sizeof(taucs_datatype));
-  if (!clen || !(m->colptr) || !(m->rowind) || !(m->rowind)) {
+  if (!clen || !(m->colptr) || !(m->rowind) || !(m->taucs_values)) {
     taucs_printf("taucs_ccs_read_mtx: out of memory: ncols=%d nnz=%d\n",ncols,nnz);
     taucs_free(clen); taucs_free(m->colptr); taucs_free(m->rowind); 
     taucs_free(m->taucs_values);
