@@ -22,6 +22,105 @@
 
 #include <sys/types.h>
 #include <sys/stat.h>
+
+/*********************************************************/
+/* input validation helpers                              */
+/*********************************************************/
+
+/*
+  Fixed by Claude, December 2026.
+  Checks that a 0-based compressed-column structure that came from a
+  file is consistent, so that the rest of TAUCS can index with it
+  safely: colptr starts at 0, never decreases and ends at nnz, and
+  every row index is in [0,nrows). If flags mark the matrix as
+  symmetric/hermitian with only the lower (or upper) triangle stored,
+  the matrix must be square and every entry must be in that triangle.
+  Pass rowind == NULL to check only colptr (before rowind is read).
+  Returns 1 if the structure is valid; otherwise prints a message
+  and returns 0.
+*/
+static int
+taucs_ccs_io_valid_structure(const char* who,
+                             int nrows, int ncols, int nnz,
+                             const int* colptr, const int* rowind,
+                             int flags)
+{
+  int j, ip, i;
+  int triangle = 0; /* 0: any, 1: lower, 2: upper */
+
+  if (flags & (TAUCS_SYMMETRIC | TAUCS_HERMITIAN)) {
+    if (flags & TAUCS_LOWER) triangle = 1;
+    else if (flags & TAUCS_UPPER) triangle = 2;
+  }
+
+  if (nrows < 0 || ncols < 0 || nnz < 0) {
+    taucs_printf("%s: invalid dimensions (%d rows, %d columns, %d nonzeros)\n",
+                 who, nrows, ncols, nnz);
+    return 0;
+  }
+  if (triangle && nrows != ncols) {
+    taucs_printf("%s: symmetric/hermitian matrix is not square (%d by %d)\n",
+                 who, nrows, ncols);
+    return 0;
+  }
+  if (colptr[0] != 0) {
+    taucs_printf("%s: first column pointer is %d, expected 0\n",
+                 who, colptr[0]);
+    return 0;
+  }
+  for (j=0; j<ncols; j++) {
+    if (colptr[j+1] < colptr[j]) {
+      taucs_printf("%s: column pointers decrease at column %d\n", who, j);
+      return 0;
+    }
+  }
+  if (colptr[ncols] != nnz) {
+    taucs_printf("%s: last column pointer is %d, expected %d\n",
+                 who, colptr[ncols], nnz);
+    return 0;
+  }
+  if (rowind == NULL) return 1;
+
+  for (j=0; j<ncols; j++) {
+    for (ip=colptr[j]; ip<colptr[j+1]; ip++) {
+      i = rowind[ip];
+      if (i < 0 || i >= nrows) {
+        taucs_printf("%s: row index %d out of range in column %d\n",
+                     who, i, j);
+        return 0;
+      }
+      if ((triangle == 1 && i < j) || (triangle == 2 && i > j)) {
+        taucs_printf("%s: entry (%d,%d) is outside the stored triangle\n",
+                     who, i, j);
+        return 0;
+      }
+    }
+  }
+  return 1;
+}
+
+#ifdef TAUCS_CORE_GENERAL
+/*
+  Fixed by Claude, December 2026.
+  Reads exactly 'bytes' bytes, retrying after partial reads.
+  Returns 1 on success, 0 on error or premature end of file, so that
+  callers never go on with uninitialized data from a truncated file.
+*/
+static int
+taucs_ccs_io_read_exact(int f, void* buf, size_t bytes)
+{
+  char*   p = (char*) buf;
+  ssize_t r;
+
+  while (bytes > 0) {
+    r = read(f, p, bytes);
+    if (r <= 0) return 0;
+    p     += r;
+    bytes -= (size_t) r;
+  }
+  return 1;
+}
+#endif /* TAUCS_CORE_GENERAL */
 #include <fcntl.h>
 
 
@@ -35,9 +134,9 @@ taucs_ccs_matrix*
 taucs_ccs_read_binary(char* filename)
 {
   taucs_ccs_matrix* A = NULL; /* warning*/
-  int  nrows,ncols,flags,j;/*nnz, omer*/
+  int  nrows,ncols,flags,j,nnz;/*omer*/
   int     f;
-  ssize_t bytes_read;
+  int     ok = 0;
   int*    colptr;
 
   taucs_printf("taucs_ccs_binary: reading binary matrix %s\n",filename);
@@ -49,62 +148,114 @@ taucs_ccs_read_binary(char* filename)
 #endif
   /*f = open(filename,O_RDONLY);*/
 
-  bytes_read = read(f,&nrows,sizeof(int));
-  bytes_read = read(f,&ncols,sizeof(int));
-  bytes_read = read(f,&flags,sizeof(int));
+  /* Fixed by Claude, December 2026: check that the file was opened. */
+  if (f < 0) {
+    taucs_printf("taucs_ccs_read_binary: could not open %s\n",filename);
+    return NULL;
+  }
+
+  /* Fixed by Claude, December 2026: check that the header was read in
+     full and that the dimensions are sane before allocating with them. */
+  if (!taucs_ccs_io_read_exact(f,&nrows,sizeof(int))
+      || !taucs_ccs_io_read_exact(f,&ncols,sizeof(int))
+      || !taucs_ccs_io_read_exact(f,&flags,sizeof(int))) {
+    taucs_printf("taucs_ccs_read_binary: truncated header in %s\n",filename);
+    close(f);
+    return NULL;
+  }
 
   taucs_printf("\t%d-by-%d, flags = %08x\n",nrows,ncols,flags);
   taucs_printf("\t%d-by-%d, flags = %d  \n",nrows,ncols,flags);
 
-  colptr = (int*) taucs_malloc((ncols+1) * sizeof(int));
-  assert(colptr);
+  if (nrows < 0 || ncols < 0 || ncols >= INT_MAX) {
+    taucs_printf("taucs_ccs_read_binary: invalid dimensions %d-by-%d\n",
+                 nrows,ncols);
+    close(f);
+    return NULL;
+  }
+
+  /* Fixed by Claude, December 2026: handle allocation failure and a
+     truncated column-pointer array instead of asserting/ignoring it. */
+  colptr = (int*) taucs_malloc(((size_t) ncols+1) * sizeof(int));
+  if (!colptr) {
+    taucs_printf("taucs_ccs_read_binary: out of memory\n");
+    close(f);
+    return NULL;
+  }
   
-  bytes_read = read(f,colptr,(ncols+1)*sizeof(int));
+  if (!taucs_ccs_io_read_exact(f,colptr,((size_t) ncols+1)*sizeof(int))) {
+    taucs_printf("taucs_ccs_read_binary: truncated column pointers\n");
+    taucs_free(colptr);
+    close(f);
+    return NULL;
+  }
 
   taucs_printf("colptr = [");
   for(j=0; j<min(ncols-1,10); j++)
     taucs_printf("%d,",colptr[j]);
   taucs_printf("...,%d]\n",colptr[ncols]);
 
+  /* Fixed by Claude, December 2026: validate the column pointers before
+     colptr[ncols] is used as the number of nonzeros to allocate and read. */
+  nnz = colptr[ncols];
+  if (!taucs_ccs_io_valid_structure("taucs_ccs_read_binary",
+                                    nrows,ncols,nnz,colptr,NULL,0)) {
+    taucs_free(colptr);
+    close(f);
+    return NULL;
+  }
+
+  /* Fixed by Claude, December 2026: check every read below (ok), and
+     free/close on all failure paths. */
 	if ( 0 ) /* we need this so that we have 'else if' in each type */
 	{}
 #ifdef TAUCS_DOUBLE_IN_BUILD
   else if (flags & TAUCS_DOUBLE) {
-    A = taucs_dccs_create(nrows,ncols,colptr[ncols]);
-    if (!A) return NULL;
-    bytes_read = read(f,A->rowind,colptr[ncols]*sizeof(int));
-    bytes_read = read(f,A->values.d,colptr[ncols]*sizeof(taucs_double));
+    A = taucs_dccs_create(nrows,ncols,nnz);
+    if (A)
+      ok = taucs_ccs_io_read_exact(f,A->rowind,(size_t)nnz*sizeof(int))
+        && taucs_ccs_io_read_exact(f,A->values.d,(size_t)nnz*sizeof(taucs_double));
   }
 #endif
 
 #ifdef TAUCS_SINGLE_IN_BUILD
   else if (flags & TAUCS_SINGLE) {
-    A = taucs_sccs_create(nrows,ncols,colptr[ncols]);
-    if (!A) return NULL;
-    bytes_read = read(f,A->rowind,colptr[ncols]*sizeof(int));
-    bytes_read = read(f,A->values.s,colptr[ncols]*sizeof(taucs_single));
+    A = taucs_sccs_create(nrows,ncols,nnz);
+    if (A)
+      ok = taucs_ccs_io_read_exact(f,A->rowind,(size_t)nnz*sizeof(int))
+        && taucs_ccs_io_read_exact(f,A->values.s,(size_t)nnz*sizeof(taucs_single));
   }
 #endif
 
 #ifdef TAUCS_DCOMPLEX_IN_BUILD
   else if (flags & TAUCS_DCOMPLEX) {
-    A = taucs_zccs_create(nrows,ncols,colptr[ncols]);
-    if (!A) return NULL;
-    bytes_read = read(f,A->rowind,colptr[ncols]*sizeof(int));
-    bytes_read = read(f,A->values.z,colptr[ncols]*sizeof(taucs_dcomplex));
+    A = taucs_zccs_create(nrows,ncols,nnz);
+    if (A)
+      ok = taucs_ccs_io_read_exact(f,A->rowind,(size_t)nnz*sizeof(int))
+        && taucs_ccs_io_read_exact(f,A->values.z,(size_t)nnz*sizeof(taucs_dcomplex));
   }
 #endif
 
 #ifdef TAUCS_SCOMPLEX_IN_BUILD
   else if (flags & TAUCS_SCOMPLEX) {
-    A = taucs_cccs_create(nrows,ncols,colptr[ncols]);
-    if (!A) return NULL;
-    bytes_read = read(f,A->rowind,colptr[ncols]*sizeof(int));
-    bytes_read = read(f,A->values.c,colptr[ncols]*sizeof(taucs_scomplex));
+    A = taucs_cccs_create(nrows,ncols,nnz);
+    if (A)
+      ok = taucs_ccs_io_read_exact(f,A->rowind,(size_t)nnz*sizeof(int))
+        && taucs_ccs_io_read_exact(f,A->values.c,(size_t)nnz*sizeof(taucs_scomplex));
   }
 #endif
 	else {
-    assert(0);
+    /* Fixed by Claude, December 2026: the data type comes from the file,
+       so an unknown type is an input error, not an assertion. */
+    taucs_printf("taucs_ccs_read_binary: unsupported data type in flags %08x\n",
+                 flags);
+  }
+
+  close(f);
+
+  if (!A) {
+    taucs_free(colptr);
+    return NULL;
   }
 
   A->flags = flags;
@@ -113,7 +264,18 @@ taucs_ccs_read_binary(char* filename)
 
   taucs_free(colptr);
 
-  close(f);
+  /* Fixed by Claude, December 2026: reject truncated files and row
+     indices that are out of range or outside the stored triangle. */
+  if (!ok) {
+    taucs_printf("taucs_ccs_read_binary: truncated file %s\n",filename);
+    taucs_ccs_free(A);
+    return NULL;
+  }
+  if (!taucs_ccs_io_valid_structure("taucs_ccs_read_binary",
+                                    nrows,ncols,nnz,A->colptr,A->rowind,flags)) {
+    taucs_ccs_free(A);
+    return NULL;
+  }
 
   taucs_printf("taucs_ccs_read_binary: done reading\n");
 
@@ -133,12 +295,28 @@ taucs_ccs_read_hb(char* filename,int flags)
   char fname[256];
   char type[3];
   
+  /* Fixed by Claude, December 2026: the name is copied into a fixed
+     256-byte buffer for the Fortran reader; refuse longer names instead
+     of overflowing the buffer. */
+  if (strlen(filename) >= sizeof(fname)) {
+    taucs_printf("taucs_ccs_read_hb: file name too long: %s\n",filename);
+    return NULL;
+  }
   for (j=0; j<256; j++) fname[j] = ' ';
   strcpy(fname,filename);
 
   taucs_printf("taucs_ccs_read_hb: reading HB matrix %s\n",filename);
 
   ireadhb_(fname,type,&nrows,&ncols,&nnz);
+
+  /* Fixed by Claude, December 2026: the dimensions come from the file
+     header; reject values that cannot describe a matrix before they are
+     used to allocate the arrays the Fortran reader fills. */
+  if (nrows < 0 || ncols < 0 || nnz < 0 || ncols >= INT_MAX) {
+    taucs_printf("taucs_ccs_read_hb: invalid header (%d rows, %d columns, %d nonzeros)\n",
+                 nrows,ncols,nnz);
+    return NULL;
+  }
 
   if (type[0] == 'p' || type[0] == 'P') {
 
@@ -183,7 +361,11 @@ taucs_ccs_read_hb(char* filename,int flags)
     }
 #endif
     else {
-      assert(0);
+      /* Fixed by Claude, December 2026: the matrix type comes from the
+         file, so a type this build cannot hold is an input error, not an
+         assertion; A stays NULL and is handled below. */
+      taucs_printf("taucs_ccs_read_hb: matrix type %c%c%c does not match the requested data type\n",
+                   type[0],type[1],type[2]);
     }
   }
 
@@ -231,7 +413,11 @@ taucs_ccs_read_hb(char* filename,int flags)
     }
 #endif
     else {
-      assert(0);
+      /* Fixed by Claude, December 2026: the matrix type comes from the
+         file, so a type this build cannot hold is an input error, not an
+         assertion; A stays NULL and is handled below. */
+      taucs_printf("taucs_ccs_read_hb: matrix type %c%c%c does not match the requested data type\n",
+                   type[0],type[1],type[2]);
     }
   }
 
@@ -258,8 +444,19 @@ taucs_ccs_read_hb(char* filename,int flags)
     }
 #endif
     else {
-      assert(0);
+      /* Fixed by Claude, December 2026: the matrix type comes from the
+         file, so a type this build cannot hold is an input error, not an
+         assertion; A stays NULL and is handled below. */
+      taucs_printf("taucs_ccs_read_hb: matrix type %c%c%c does not match the requested data type\n",
+                   type[0],type[1],type[2]);
     }
+  }
+
+  /* Fixed by Claude, December 2026: an unknown type letter in the file,
+     or a type mismatch above, used to leave A NULL and crash below. */
+  if (!A) {
+    taucs_printf("taucs_ccs_read_hb: could not read %s\n",filename);
+    return NULL;
   }
 
   if (type[1] == 's' || type[1] == 'S')
@@ -270,6 +467,15 @@ taucs_ccs_read_hb(char* filename,int flags)
   /* make indices 0-based */
   for (j=0; j<=ncols; j++) ((A->colptr)[j])--;
   for (j=0; j<nnz;    j++) ((A->rowind)[j])--;
+
+  /* Fixed by Claude, December 2026: check the pointers and row indices
+     read from the file before anyone indexes with them. */
+  if (!taucs_ccs_io_valid_structure("taucs_ccs_read_hb",
+                                    nrows,ncols,nnz,A->colptr,A->rowind,
+                                    A->flags)) {
+    taucs_ccs_free(A);
+    return NULL;
+  }
 
   taucs_printf("taucs_ccs_read_hb: done reading\n");
 
@@ -659,6 +865,7 @@ taucs_dtl(ccs_read_mtx)(char* filename,int flags)
 
   if (fscanf(f, "%d %d %d", &nrows, &ncols, &nnz) != 3) {
     taucs_printf("taucs_ccs_read_mtx: wrong header\n");
+    fclose(f); /* Fixed by Claude, December 2026: file was left open. */
     return NULL;
   }
 
@@ -710,6 +917,7 @@ taucs_dtl(ccs_read_mtx)(char* filename,int flags)
     }
 #endif
 
+    /* Fixed by Claude, December 2026 (vulnerability reported by Deus Rex). */
     /* Indices are 1-based. Reject anything that is not in [1, INT_MAX-1]
        before converting to int: a zero/negative index would be used as a
        negative array subscript below, and converting a huge value or NaN
@@ -901,7 +1109,8 @@ taucs_dtl(ccs_read_ccs)(char* filename,int flags)
   /* taucs_datatype dv;*/
   /* double         di,dj;*/
 
-  int i,ip,j,N,*pointers;
+  int i,N,nnz,*pointers;
+  int ok = 1;
 
   f = fopen(filename ,"r");
 
@@ -910,57 +1119,102 @@ taucs_dtl(ccs_read_ccs)(char* filename,int flags)
     return NULL;
   }
 
-  fscanf(f,"%d",&N);
-
-  pointers = (int*) taucs_malloc((N+1)*sizeof(int));
-  for(i=0; i<N+1; ++i) {
-    fscanf(f,"%d",&pointers[i]);
+  /* Fixed by Claude, December 2026: check every fscanf, the dimension,
+     and the allocation; previously a short or malformed file left
+     N and the arrays uninitialized, and the file was never closed. */
+  if (fscanf(f,"%d",&N) != 1 || N < 0 || N >= INT_MAX) {
+    taucs_printf("taucs_ccs_read_ccs: invalid or missing dimension in %s\n",filename);
+    fclose(f);
+    return NULL;
   }
 
-  m = taucs_dtl(ccs_create)(N, N, pointers[N]);
-  for (i=0; i<=N; i++) (m->colptr)[i] = pointers[i];
+  pointers = (int*) taucs_malloc(((size_t) N+1)*sizeof(int));
+  if (!pointers) {
+    taucs_printf("taucs_ccs_read_ccs: out of memory\n");
+    fclose(f);
+    return NULL;
+  }
+  for(i=0; i<N+1; ++i) {
+    if (fscanf(f,"%d",&pointers[i]) != 1) {
+      taucs_printf("taucs_ccs_read_ccs: missing column pointer %d\n",i);
+      taucs_free(pointers);
+      fclose(f);
+      return NULL;
+    }
+  }
 
-  for(i=0; i<pointers[N]; ++i)
-    fscanf(f,"%d",(m->rowind)+i);
+  /* Fixed by Claude, December 2026: validate the column pointers before
+     pointers[N] is used as the number of nonzeros to allocate and read. */
+  nnz = pointers[N];
+  if (!taucs_ccs_io_valid_structure("taucs_ccs_read_ccs",
+                                    N,N,nnz,pointers,NULL,0)) {
+    taucs_free(pointers);
+    fclose(f);
+    return NULL;
+  }
+
+  m = taucs_dtl(ccs_create)(N, N, nnz);
+  if (!m) { /* Fixed by Claude, December 2026: allocation was unchecked. */
+    taucs_free(pointers);
+    fclose(f);
+    return NULL;
+  }
+  for (i=0; i<=N; i++) (m->colptr)[i] = pointers[i];
+  taucs_free(pointers);
+
+  for(i=0; ok && i<nnz; ++i)
+    ok = (fscanf(f,"%d",(m->rowind)+i) == 1);
 
 #ifdef TAUCS_CORE_DOUBLE  
-  for(i=0; i<pointers[N]; ++i)
-    fscanf(f,"%lg",(m->taucs_values)+i);
+  for(i=0; ok && i<nnz; ++i)
+    ok = (fscanf(f,"%lg",(m->taucs_values)+i) == 1);
 #endif
   
 #ifdef TAUCS_CORE_SINGLE  
-  for(i=0; i<pointers[N]; ++i)
-    fscanf(f,"%g",(m->taucs_values)+i);
+  for(i=0; ok && i<nnz; ++i)
+    ok = (fscanf(f,"%g",(m->taucs_values)+i) == 1);
 #endif
   
 #ifdef TAUCS_CORE_DCOMPLEX  
-  for(i=0; i<pointers[N]; ++i) {
+  for(i=0; ok && i<nnz; ++i) {
     taucs_real_datatype dv_r;
     taucs_real_datatype dv_i;
-    fscanf(f,"%lg+%lgi",&dv_r,&dv_i);
-    (m->taucs_values)[i] = taucs_complex_create(dv_r,dv_i);
+    ok = (fscanf(f,"%lg+%lgi",&dv_r,&dv_i) == 2);
+    if (ok) (m->taucs_values)[i] = taucs_complex_create(dv_r,dv_i);
   }
 #endif
   
 #ifdef TAUCS_CORE_SCOMPLEX
-  for(i=0; i<pointers[N]; ++i) {
+  for(i=0; ok && i<nnz; ++i) {
     taucs_real_datatype dv_r;
     taucs_real_datatype dv_i;
-    fscanf(f,"%g+%gi",&dv_r,&dv_i);
-    (m->taucs_values)[i] = taucs_complex_create(dv_r,dv_i);
+    ok = (fscanf(f,"%g+%gi",&dv_r,&dv_i) == 2);
+    if (ok) (m->taucs_values)[i] = taucs_complex_create(dv_r,dv_i);
   }
 #endif
+
+  fclose(f);
+
+  if (!ok) {
+    taucs_printf("taucs_ccs_read_ccs: missing or malformed entry in %s\n",filename);
+    taucs_dtl(ccs_free)(m);
+    return NULL;
+  }
   
   if (flags & TAUCS_SYMMETRIC) {
     m->flags  = TAUCS_SYMMETRIC | TAUCS_LOWER;
-    for (j=0; j<N; j++) {
-      for (ip=(m->colptr)[j]; ip<(m->colptr)[j+1]; ip++) {
-	i = (m->rowind)[ip];
-	assert(i >= j);
-      }
-    }
   } else
     m->flags  = 0;
+
+  /* Fixed by Claude, December 2026: check that every row index is in
+     range (and, for symmetric matrices, in the lower triangle). This
+     replaces an assert that did not check the range and that vanished
+     under -DNDEBUG. */
+  if (!taucs_ccs_io_valid_structure("taucs_ccs_read_ccs",
+                                    N,N,nnz,m->colptr,m->rowind,m->flags)) {
+    taucs_dtl(ccs_free)(m);
+    return NULL;
+  }
 
 #ifdef TAUCS_CORE_DOUBLE
   m->flags |= TAUCS_DOUBLE;
@@ -978,8 +1232,6 @@ taucs_dtl(ccs_read_ccs)(char* filename,int flags)
   m->flags |= TAUCS_SCOMPLEX;
 #endif
 
-  taucs_free(pointers);
-  
   taucs_printf("taucs_ccs_read_ccs: read %s, n=%d\n",filename,m->n);
 
   return m;
@@ -996,12 +1248,27 @@ taucs_dtl(ccs_read_ccs)(char* filename,int flags)
 void* 
 taucs_vec_read_binary(int n, int flags, char* filename)
 {
-  void* v = NULL; /* warning */
+  void*  v = NULL; /* warning */
   /*int   nrows; omer*/
-  ssize_t bytes_read;
-  int f;
+  size_t elsize;
+  int    f;
 
   taucs_printf("taucs_vec_read_binary: reading binary vector %s\n",filename);
+
+  /* Fixed by Claude, December 2026: reject a negative length and an
+     unknown type instead of allocating garbage sizes or asserting. */
+  if (n < 0) {
+    taucs_printf("taucs_vec_read_binary: invalid length %d\n",n);
+    return NULL;
+  }
+  if      (flags & TAUCS_DOUBLE)   elsize = sizeof(taucs_double);
+  else if (flags & TAUCS_SINGLE)   elsize = sizeof(taucs_single);
+  else if (flags & TAUCS_DCOMPLEX) elsize = sizeof(taucs_dcomplex);
+  else if (flags & TAUCS_SCOMPLEX) elsize = sizeof(taucs_scomplex);
+  else {
+    taucs_printf("taucs_vec_read_binary: no data type in flags %08x\n",flags);
+    return NULL;
+  }
   
 #ifdef OSTYPE_win32
   f = open(filename,_O_RDONLY |_O_BINARY);
@@ -1010,24 +1277,23 @@ taucs_vec_read_binary(int n, int flags, char* filename)
 #endif
   /*f = open(filename,O_RDONLY);*/
 
-  if (flags & TAUCS_DOUBLE) {
-    v = taucs_malloc(n * sizeof(taucs_double));
-    if (!v) return NULL;
-    bytes_read = read(f,v,n*sizeof(taucs_double));
-  } else if (flags & TAUCS_SINGLE) {
-    v = taucs_malloc(n * sizeof(taucs_single));
-    if (!v) return NULL;
-    bytes_read = read(f,v,n*sizeof(taucs_single));
-  } else if (flags & TAUCS_DCOMPLEX) {
-    v = taucs_malloc(n * sizeof(taucs_dcomplex));
-    if (!v) return NULL;
-    bytes_read = read(f,v,n*sizeof(taucs_dcomplex));
-  } else if (flags & TAUCS_SCOMPLEX) {
-    v = taucs_malloc(n * sizeof(taucs_scomplex));
-    if (!v) return NULL;
-    bytes_read = read(f,v,n*sizeof(taucs_scomplex));
-  } else {
-    assert(0);
+  /* Fixed by Claude, December 2026: check that the file was opened. */
+  if (f < 0) {
+    taucs_printf("taucs_vec_read_binary: could not open %s\n",filename);
+    return NULL;
+  }
+
+  v = taucs_malloc((size_t) n * elsize);
+  if (!v) { close(f); return NULL; } /* Fixed by Claude, December 2026: fd leaked */
+
+  /* Fixed by Claude, December 2026: a file shorter than n elements used
+     to return a partly uninitialized vector without any error. */
+  if (!taucs_ccs_io_read_exact(f,v,(size_t) n * elsize)) {
+    taucs_printf("taucs_vec_read_binary: %s is shorter than %d elements\n",
+                 filename,n);
+    taucs_free(v);
+    close(f);
+    return NULL;
   }
 
   close(f);
