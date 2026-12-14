@@ -15,6 +15,7 @@ echo =============== >> testscript.log
 echo = test_cilk_snmf = >> testscript.log
 . ./configure in=progs/test_cilk_snmf.c $*
 echo last conf is $TAUCS_LASTCONF >> testscript.log
+/bin/rm -rf obj/${TAUCS_LASTCONF:?} lib/${TAUCS_LASTCONF:?} bin/${TAUCS_LASTCONF:?}/test_cilk_snmf
 make -f build/${TAUCS_LASTCONF}/makefile
 if bin/${TAUCS_LASTCONF}/test_cilk_snmf >> testscript.log ; then
 echo = TEST PASSED test_cilk_snmf >> testscript.log
@@ -26,6 +27,7 @@ echo =============== >> testscript.log
 echo = test_complex = >> testscript.log
 . ./configure in=progs/test_complex.c $*
 echo last conf is $TAUCS_LASTCONF >> testscript.log
+/bin/rm -rf obj/${TAUCS_LASTCONF:?} lib/${TAUCS_LASTCONF:?} bin/${TAUCS_LASTCONF:?}/test_complex
 make -f build/${TAUCS_LASTCONF}/makefile
 if bin/${TAUCS_LASTCONF}/test_complex >> testscript.log ; then
 echo = TEST PASSED test_complex >> testscript.log
@@ -37,6 +39,7 @@ echo =============== >> testscript.log
 echo = test_linsolve = >> testscript.log
 . ./configure in=progs/test_linsolve.c $*
 echo last conf is $TAUCS_LASTCONF >> testscript.log
+/bin/rm -rf obj/${TAUCS_LASTCONF:?} lib/${TAUCS_LASTCONF:?} bin/${TAUCS_LASTCONF:?}/test_linsolve
 make -f build/${TAUCS_LASTCONF}/makefile
 if bin/${TAUCS_LASTCONF}/test_linsolve >> testscript.log ; then
 echo = TEST PASSED test_linsolve >> testscript.log
@@ -48,6 +51,7 @@ echo =============== >> testscript.log
 echo = test_memory = >> testscript.log
 . ./configure in=progs/test_memory.c $*
 echo last conf is $TAUCS_LASTCONF >> testscript.log
+/bin/rm -rf obj/${TAUCS_LASTCONF:?} lib/${TAUCS_LASTCONF:?} bin/${TAUCS_LASTCONF:?}/test_memory
 make -f build/${TAUCS_LASTCONF}/makefile
 if bin/${TAUCS_LASTCONF}/test_memory >> testscript.log ; then
 echo = TEST PASSED test_memory >> testscript.log
@@ -59,6 +63,7 @@ echo =============== >> testscript.log
 echo = test_notimer = >> testscript.log
 . ./configure in=progs/test_notimer.c $*
 echo last conf is $TAUCS_LASTCONF >> testscript.log
+/bin/rm -rf obj/${TAUCS_LASTCONF:?} lib/${TAUCS_LASTCONF:?} bin/${TAUCS_LASTCONF:?}/test_notimer
 make -f build/${TAUCS_LASTCONF}/makefile
 if bin/${TAUCS_LASTCONF}/test_notimer >> testscript.log ; then
 echo = TEST PASSED test_notimer >> testscript.log
@@ -70,6 +75,7 @@ echo =============== >> testscript.log
 echo = test_stack = >> testscript.log
 . ./configure in=progs/test_stack.c $*
 echo last conf is $TAUCS_LASTCONF >> testscript.log
+/bin/rm -rf obj/${TAUCS_LASTCONF:?} lib/${TAUCS_LASTCONF:?} bin/${TAUCS_LASTCONF:?}/test_stack
 make -f build/${TAUCS_LASTCONF}/makefile
 if bin/${TAUCS_LASTCONF}/test_stack >> testscript.log ; then
 echo = TEST PASSED test_stack >> testscript.log
@@ -81,6 +87,7 @@ echo =============== >> testscript.log
 echo = test_timer = >> testscript.log
 . ./configure in=progs/test_timer.c $*
 echo last conf is $TAUCS_LASTCONF >> testscript.log
+/bin/rm -rf obj/${TAUCS_LASTCONF:?} lib/${TAUCS_LASTCONF:?} bin/${TAUCS_LASTCONF:?}/test_timer
 make -f build/${TAUCS_LASTCONF}/makefile
 if bin/${TAUCS_LASTCONF}/test_timer >> testscript.log ; then
 echo = TEST PASSED test_timer >> testscript.log
