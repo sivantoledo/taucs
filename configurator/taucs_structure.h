@@ -143,7 +143,7 @@ struct module {
 
   { "TBB" , exclude,  cppsource , { "BASE", 0 },
     { "taucs_tbb", 0 },
-    "libtaucs", { 0 }
+    "libtaucs", { "LIBTBB", 0 }
   },
 
   { "BASE", include, generic, { 0 },

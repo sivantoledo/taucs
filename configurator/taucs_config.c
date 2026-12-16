@@ -134,6 +134,7 @@ char* get_extension(int flags)
   if (flags & hsource   ) return ".h";
   if (flags & csource   ) return ".c";
   if (flags & cilksource) return ".c";
+  if (flags & cppsource ) return ".cpp";
   if (flags & lib       ) return "$(LIBEXT)";
   if (flags & executable) return "$(EXEEXT)";
 
@@ -385,6 +386,11 @@ void emit_makefile(char* configuration_name)
   fprintf(f, "CILKOUTFLG=$(COUTFLG)\n");
   fprintf(f, "\n");
 
+  fprintf(f, "CXX=$(CC)\n");
+  fprintf(f, "CXXFLAGS=$(CFLAGS)\n");
+  fprintf(f, "CXXOUTFLG=$(COUTFLG)\n");
+  fprintf(f, "\n");
+
   fprintf(f, "\n");
   if (win32) {
     fprintf(f, "include config%cwin32.mk\n", pathsep);
@@ -456,8 +462,9 @@ void emit_makefile(char* configuration_name)
       continue;
     }
 
-    if ( (files[i].flags & csource) 
-	 || (files[i].flags & cilksource) ) {
+    if ( (files[i].flags & csource)
+	 || (files[i].flags & cilksource)
+	 || (files[i].flags & cppsource) ) {
       int generated = 0;
       for (j=0; number_types[j].flag; j++) {
 	if ( ! (number_types[j].flag & build_flags) ) continue;
@@ -482,6 +489,14 @@ void emit_makefile(char* configuration_name)
 	    fprintf(f, "\t-D%s \\\n",number_types[j].define);
 	    fprintf(f, "\t%s \\\n",get_full_name(i,0));
 	    fprintf(f, "\t$(CILKOUTFLG)%s\n",get_full_name(i,object | number_types[j].flag));
+	  } else if (files[i].flags & cppsource) {
+	    fprintf(f, "%s: %s $(INCS) $(STDDEPS)\n",
+		    get_full_name(i,object | number_types[j].flag),
+		    get_full_name(i,0));
+	    fprintf(f, "\t$(CXX) -c $(CXXFLAGS) $(STDDEFS) $(STDINCS) \\\n");
+	    fprintf(f, "\t-D%s \\\n",number_types[j].define);
+	    fprintf(f, "\t%s \\\n",get_full_name(i,0));
+	    fprintf(f, "\t$(CXXOUTFLG)%s\n",get_full_name(i,object | number_types[j].flag));
 	  } else {
 	    fprintf(f, "%s: %s $(INCS) $(STDDEPS)\n",
 		    get_full_name(i,object | number_types[j].flag),
@@ -512,6 +527,14 @@ void emit_makefile(char* configuration_name)
 	  fprintf(f, "\t$(CILKC) -c $(CILKFLAGS) $(STDDEFS) $(STDINCS) \\\n");
 	  fprintf(f, "\t%s \\\n",get_full_name(i,0));
 	  fprintf(f, "\t$(CILKOUTFLG)%s\n",
+		  get_full_name(i,object));
+	} else if (files[i].flags & cppsource) {
+	  fprintf(f, "%s: %s $(INCS) $(STDDEPS)\n",
+		  get_full_name(i,object),
+		  get_full_name(i,0));
+	  fprintf(f, "\t$(CXX) -c $(CXXFLAGS) $(STDDEFS) $(STDINCS) \\\n");
+	  fprintf(f, "\t%s \\\n",get_full_name(i,0));
+	  fprintf(f, "\t$(CXXOUTFLG)%s\n",
 		  get_full_name(i,object));
 	} else {
 	  fprintf(f, "%s: %s $(INCS) $(STDDEPS)\n",
