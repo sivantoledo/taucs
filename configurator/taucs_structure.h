@@ -62,6 +62,7 @@ enum fflags {
   csource      = 128,
   fcsource     = 256,
   cilksource   = 512,
+  cppsource    = 32768,
 
   generic  = 1024,
   dcomplex = 2048,
@@ -70,7 +71,7 @@ enum fflags {
   sreal    = 16384
 };
 
-int source_types = csource | fcsource   | cilksource;
+int source_types = csource | fcsource   | cilksource | cppsource;
 int target_types = lib     | executable ;
   
 struct number_type_st {
@@ -138,6 +139,11 @@ struct module {
   { "CILK" , exclude,  cilksource , { "BASE", 0 },
     { 0 },
     0, { 0 }
+  },
+
+  { "TBB" , exclude,  cppsource , { "BASE", 0 },
+    { "taucs_tbb", 0 },
+    "libtaucs", { 0 }
   },
 
   { "BASE", include, generic, { 0 },
@@ -325,6 +331,7 @@ struct file {
 
   { "taucs_sn_llt" ,       "DIRSRC", cilksource | generic | dreal | sreal | dcomplex | scomplex},
   { "taucs_linsolve" ,     "DIRSRC", cilksource | generic },
+  { "taucs_tbb" ,          "DIRSRC", cppsource  | generic },
 
   { "taucs_logging" ,      "DIRSRC", csource | generic },
   { "taucs_memory" ,       "DIRSRC", csource | generic },
