@@ -633,7 +633,7 @@ taucs_ccs_treeorder(taucs_ccs_matrix* m,
 /*********************************************************/
 
 #ifdef TAUCS_CONFIG_METIS
-#ifdef OSTYPE_linux
+#if defined(OSTYPE_linux) || defined(OSTYPE_darwin)
 #include <metis.h>
 #ifdef METIS_VER_MAJOR  // METIS 5.x
     #if METIS_VER_MAJOR >= 5
@@ -669,6 +669,7 @@ taucs_ccs_metis(taucs_ccs_matrix* m,
 #ifdef USING_METIS_5
   idx_t  nvtxs;
   idx_t  options[METIS_NOPTIONS];
+  int    rc;
   idx_t* xadj;
   idx_t* adj;
   // XXX TODO: idx_t might be different from int, need to copy permutation back to TAUCS int* arrays
@@ -773,11 +774,20 @@ taucs_ccs_metis(taucs_ccs_matrix* m,
 #ifdef USING_METIS_5
   METIS_SetDefaultOptions(options);
   nvtxs = n;
-  METIS_NodeND(&nvtxs,
-	       xadj,adj,
-	       NULL,
-	       options,
-	       *perm,*invperm);
+  rc = METIS_NodeND(&nvtxs,
+		    xadj,adj,
+		    NULL,
+		    options,
+		    *perm,*invperm);
+  if (rc != METIS_OK) {
+    taucs_printf("taucs_ccs_metis: METIS_NodeND failed (error code %d)\n",rc);
+    taucs_free(*perm);
+    taucs_free(*invperm);
+    taucs_free(xadj);
+    taucs_free(adj);
+    *perm = *invperm = NULL;
+    return;
+  }
 #else
   METIS_NodeND(&n,
 	       xadj,adj,
