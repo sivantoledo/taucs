@@ -86,11 +86,13 @@ taucs_dtl(ccs_split)(taucs_ccs_matrix*  A,
   (*L)->colptr = (int*)    taucs_malloc((n+1) * sizeof(int));
   (*L)->rowind = (int*)    taucs_malloc(Lnnz   * sizeof(int));
   (*L)->taucs_values = (void*)   taucs_malloc(Lnnz   * sizeof(taucs_datatype));
-  if (!((*L)->colptr) || !((*L)->rowind) || !((*L)->rowind)) {
+  if (!((*L)->colptr) || !((*L)->rowind) || !((*L)->taucs_values)) {
     	taucs_printf("taucs_ccs_split: out of memory: n=%d nnz=%d\n",n,Lnnz);
 	taucs_free((*L)->colptr); taucs_free((*L)->rowind); taucs_free((*L)->taucs_values);
 	taucs_free ((*L));
-	return; 
+	taucs_free ((*R));
+	*L = *R = NULL;
+	return;
   }
 
   for (i=0; i<=p; i++)
@@ -115,13 +117,14 @@ taucs_dtl(ccs_split)(taucs_ccs_matrix*  A,
   (*R)->colptr = (int*)    taucs_malloc((n-p+1) * sizeof(int));
   (*R)->rowind = (int*)    taucs_malloc(Rnnz   * sizeof(int));
   (*R)->taucs_values = (void*)   taucs_malloc(Rnnz   * sizeof(taucs_datatype));
-  if (!((*R)->colptr) || !((*R)->rowind) || !((*R)->rowind)) {
+  if (!((*R)->colptr) || !((*R)->rowind) || !((*R)->taucs_values)) {
     	taucs_printf("taucs_ccs_split: out of memory (3): p=%d nnz=%d\n",p,Rnnz);
 	taucs_free((*R)->colptr); taucs_free((*R)->rowind); taucs_free((*R)->taucs_values);
 	taucs_free((*L)->colptr); taucs_free((*L)->rowind); taucs_free((*L)->taucs_values);
 	taucs_free ((*R));
 	taucs_free ((*L));
-	return; 
+	*L = *R = NULL;
+	return;
   }
     
   for (i=0; i<=(n-p); i++)
