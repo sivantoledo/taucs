@@ -80,7 +80,7 @@ taucs_dtl(ccs_split)(taucs_ccs_matrix*  A,
   for (i=0; i<p; i++)
     Lnnz += ( (A->colptr)[i+1] - (A->colptr)[i] );
     
-  (*L)->flags |= TAUCS_SYMMETRIC | TAUCS_LOWER;
+  (*L)->flags = ( TAUCS_SYMMETRIC | TAUCS_LOWER );
   (*L)->n = n;
   (*L)->m = n;
   (*L)->colptr = (int*)    taucs_malloc((n+1) * sizeof(int));
