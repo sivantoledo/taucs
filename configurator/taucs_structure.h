@@ -323,6 +323,7 @@ struct file {
 } files[] = {
   { "taucs" ,              "DIRSRC", hsource },
   { "taucs_private" ,      "DIRSRC", hsource },
+  { "taucs_tbb" ,          "DIRSRC", hsource },
   { "taucs_config_tests",  "DIRBLD", hsource },
 
   { "taucs_sn_llt" ,       "DIRSRC", cilksource | generic | dreal | sreal | dcomplex | scomplex},

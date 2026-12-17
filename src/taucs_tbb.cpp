@@ -43,23 +43,7 @@
 #include <oneapi/tbb/task_group.h>
 #endif
 
-extern "C" {
-  void* taucs_tbb_init(int nproc, size_t stacksize);
-  void  taucs_tbb_terminate(void* context);
-
-  int   taucs_tbb_max_concurrency(void);
-  int   taucs_tbb_thread_index(void);
-
-  void* taucs_tbb_group_create(void);
-  void  taucs_tbb_group_spawn(void* group, void (*f)(void*), void* arg);
-  int   taucs_tbb_group_wait(void* group);
-  void  taucs_tbb_group_free(void* group);
-
-  void* taucs_tbb_mutex_create(void);
-  void  taucs_tbb_mutex_lock(void* mutex);
-  void  taucs_tbb_mutex_unlock(void* mutex);
-  void  taucs_tbb_mutex_free(void* mutex);
-}
+#include "taucs_tbb.h"
 
 #ifdef TAUCS_TBB
 
