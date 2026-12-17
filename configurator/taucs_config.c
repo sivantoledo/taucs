@@ -408,6 +408,7 @@ void emit_makefile(char* configuration_name)
     if (modules[i].state) 
       for (k=0; modules[i].extralib[k]; k++)
 	fprintf(f," $(%s)",modules[i].extralib[k]);
+  fprintf(f," $(OSTYPE_VARIANT_LIBS)"); /* libraries a variant needs, e.g. TBB; Claude Dec 2026 */
   fprintf(f," $(%s)",f77_lib);
   fprintf(f," $(%s)",c_lib);
   fprintf(f,"\n");
@@ -427,6 +428,11 @@ void emit_makefile(char* configuration_name)
   }
   fprintf(f, "\n");
 
+  /* the tests append to the header, so start from an empty one; Claude Dec 2026 */
+  fprintf(f, "\t- $(RM) %s%c%s%s%c%s\n",
+	  configdir,pathsep,ostype,
+	  variant?variant:"",pathsep,testfile);
+
   for (i=0; files[i].name; i++) {
     if ( ! (files[i].flags & test) ) {
       continue;
@@ -443,7 +449,13 @@ void emit_makefile(char* configuration_name)
       fprintf(f, "\t  %s \\\n",get_full_name(i,0));
       fprintf(f, "\t  $(CILKOUTFLG)%s\n", get_full_name(i,object));
     }
-	 
+
+    if (files[i].flags & cppsource) {
+      fprintf(f, "\t- $(CXX) -c $(CXXFLAGS) $(STDDEFS) $(STDINCS) \\\n");
+      fprintf(f, "\t  %s \\\n",get_full_name(i,0));
+      fprintf(f, "\t  $(CXXOUTFLG)%s\n", get_full_name(i,object));
+    }
+
     fprintf(f,"\t- $(LD) $(LDFLAGS) \\\n");
     fprintf(f,"\t  $(LOUTFLG)%s \\\n",get_full_name(i,executable));
     fprintf(f,"\t  %s $(LIBS)\n",get_full_name(i,object));

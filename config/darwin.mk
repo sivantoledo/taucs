@@ -18,6 +18,11 @@ FC        = gfortran
 FFLAGS    = -O3
 FOUTFLG   = $(COUTFLG)
 
+# Claude Dec 2026: C++ (TBB wrapper and test); clang defaults to C++98 for .cpp
+CXX       = clang++
+CXXFLAGS  = -O3 -std=c++17 -I$(BREW)/include
+CXXOUTFLG = $(COUTFLG)
+
 LD        = $(CC)
 LDFLAGS   = -O3
 LOUTFLG   = $(COUTFLG)

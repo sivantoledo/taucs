@@ -21,7 +21,12 @@ CFLAGS    = -g -O3 -Wall -Werror -pedantic -ansi
 CFLAGS    = -O3 -Wall -Werror -std=c89 -pedantic
 CFLAGS    = -O3 -Wall -Werror -std=c99
 # Sivan Feb 2025
-CFLAGS    = -O3 -Wall -std=c99 
+CFLAGS    = -O3 -Wall -std=c99
+
+# Claude Dec 2026: C++ for the TBB wrapper (src/taucs_tbb.cpp)
+CXX       = g++
+CXXFLAGS  = -O3 -Wall -std=c++17
+CXXOUTFLG = $(COUTFLG)
 
 LD        = $(CC) 
 LDFLAGS   = 

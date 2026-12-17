@@ -95,10 +95,12 @@ FILES = \
 	$(DIREXTSRC)*.f \
 	matlab$(PATHSEP)*.m \
 	$(DIRPROGS)*.c \
+	$(DIRPROGS)*.cpp \
 	$(DIRPROGS)mktestscript.sh \
 	testscript \
 	testscript.bat \
 	$(DIRSRC)*.c \
+	$(DIRSRC)*.cpp \
 	$(DIRSRC)*.h \
         configure.bat configure 
 

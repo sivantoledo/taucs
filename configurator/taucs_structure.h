@@ -141,11 +141,6 @@ struct module {
     0, { 0 }
   },
 
-  { "TBB" , exclude,  cppsource , { "BASE", 0 },
-    { "taucs_tbb", 0 },
-    "libtaucs", { "LIBTBB", 0 }
-  },
-
   { "BASE", include, generic, { 0 },
     {
       "taucs_complex", 
@@ -212,6 +207,7 @@ struct module {
   { "LLT",  include, 0 , { "BASE", 0 },
     {
       "taucs_sn_llt",
+      "taucs_tbb", /* TBB wrapper, serial stubs without TBB; Claude Dec 2026 */
       0
     },
     "libtaucs", 
@@ -386,6 +382,7 @@ struct file {
   { "taucs_blas_nounderscore_test", "DIRPROGS", csource    | test },
   { "taucs_c99_complex_test",       "DIRPROGS", csource    | test },
   { "taucs_cilk_test",              "DIRPROGS", cilksource | test },
+  { "taucs_tbb_test",               "DIRPROGS", cppsource  | test },
 
   { 0, 0 },
 };

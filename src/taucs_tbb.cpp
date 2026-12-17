@@ -17,20 +17,31 @@
 
   It deliberately does not include taucs.h, which pulls in
   C99 complex.h and the TAUCS malloc macros; neither is valid
-  or needed in C++. No C++ exception crosses into C: every
-  entry point catches them and degrades to serial execution.
+  or needed in C++. No C++ exception crosses into C: the
+  entry points that can throw catch the exception and
+  degrade to serial execution.
+
+  The file is always compiled (it belongs to the LLT module).
+  TAUCS_TBB is defined in taucs_config_tests.h only when the
+  configure-time test progs/taucs_tbb_test.cpp built and ran,
+  i.e., in a TBB variant such as darwin_tbb. Otherwise the
+  functions below are serial stubs that need neither TBB nor
+  the C++ runtime library, so C programs link as before.
 
   Claude, Dec 2026
 */
 
 #include <cstddef>
-#include <cstdlib>
-#include <mutex>
+#include <taucs_config_tests.h>
+
+#ifdef TAUCS_TBB
 #include <new>
 
 #include <oneapi/tbb/global_control.h>
+#include <oneapi/tbb/mutex.h>
 #include <oneapi/tbb/task_arena.h>
 #include <oneapi/tbb/task_group.h>
+#endif
 
 extern "C" {
   void* taucs_tbb_init(int nproc, size_t stacksize);
@@ -49,6 +60,8 @@ extern "C" {
   void  taucs_tbb_mutex_unlock(void* mutex);
   void  taucs_tbb_mutex_free(void* mutex);
 }
+
+#ifdef TAUCS_TBB
 
 /*********************************************************/
 /* initialization (replaces Cilk_init/Cilk_terminate)    */
@@ -166,26 +179,62 @@ void taucs_tbb_group_free(void* group) {
 /* mutual exclusion (replaces the atomicity of inlets)   */
 /*********************************************************/
 
+/*
+  tbb::mutex spins briefly and then suspends the thread.
+  Never call into TBB (spawn, wait, or the parallel BLAS
+  routines) while holding the lock: a thread that waits
+  may pick up a task that tries to take the same lock,
+  and tbb::mutex is not recursive.
+*/
+
 void* taucs_tbb_mutex_create(void) {
-  return new (std::nothrow) std::mutex;
+  return new (std::nothrow) tbb::mutex;
 }
 
 void taucs_tbb_mutex_lock(void* mutex) {
-  try {
-    ((std::mutex*) mutex)->lock();
-  } catch (...) {
-    /* lock() only throws on system errors; continuing unlocked would race */
-    std::abort();
-  }
+  ((tbb::mutex*) mutex)->lock();
 }
 
 void taucs_tbb_mutex_unlock(void* mutex) {
-  ((std::mutex*) mutex)->unlock();
+  ((tbb::mutex*) mutex)->unlock();
 }
 
 void taucs_tbb_mutex_free(void* mutex) {
-  delete (std::mutex*) mutex;
+  delete (tbb::mutex*) mutex;
 }
+
+#else /* not TAUCS_TBB */
+
+/*********************************************************/
+/* serial stubs, used when TBB is not available          */
+/*********************************************************/
+
+/*
+  One thread, no tasks: spawn runs the function inline and
+  wait has nothing to do. The mutex functions return and take
+  a dummy non-NULL handle, so callers that check for NULL
+  still work. Nothing here uses new, delete or exceptions.
+*/
+
+static char taucs_tbb_dummy;
+
+void* taucs_tbb_init(int nproc, size_t stacksize) { return NULL; }
+void  taucs_tbb_terminate(void* context) {}
+
+int   taucs_tbb_max_concurrency(void) { return 1; }
+int   taucs_tbb_thread_index(void)    { return 0; }
+
+void* taucs_tbb_group_create(void) { return NULL; }
+void  taucs_tbb_group_spawn(void* group, void (*f)(void*), void* arg) { f(arg); }
+int   taucs_tbb_group_wait(void* group) { return 0; }
+void  taucs_tbb_group_free(void* group) {}
+
+void* taucs_tbb_mutex_create(void) { return &taucs_tbb_dummy; }
+void  taucs_tbb_mutex_lock(void* mutex) {}
+void  taucs_tbb_mutex_unlock(void* mutex) {}
+void  taucs_tbb_mutex_free(void* mutex) {}
+
+#endif /* TAUCS_TBB */
 
 /*********************************************************/
 /* end of file                                           */
