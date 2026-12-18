@@ -576,7 +576,8 @@ taucs_potrf_lower_small(int n, taucs_datatype* A, int lda)
       Ajk = A+j; /* k = 0 */
       Aik = A+i; /* k = 0 */
       for (k=0; k<j; k++) {
-	Aij = taucs_add( Aij , taucs_mul( (*Aik) , (*Ajk) ) );
+	/* Claude fix Dec 2026: conj, needed in the hermitian case */
+	Aij = taucs_add( Aij , taucs_mul( (*Aik) , taucs_conj(*Ajk) ) );
 	Aik += lda;
 	Ajk += lda;
       }
