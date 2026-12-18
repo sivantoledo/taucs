@@ -69,6 +69,10 @@ void* taucs_tbb_init(int nproc, size_t stacksize) {
   if (!c) return NULL;
   c->nproc = NULL;
   c->stack = NULL;
+  /* pthreads rejects stack sizes that are not a multiple of the  */
+  /* page size (16KB on Apple silicon), and TBB then throws while */
+  /* creating its worker threads, outside our try; round up to 64KB */
+  stacksize = (stacksize + 65535) & ~((size_t) 65535);
   try {
     if (nproc > 0)
       c->nproc = new tbb::global_control(tbb::global_control::max_allowed_parallelism,

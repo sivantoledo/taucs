@@ -17,7 +17,82 @@
 #endif
 
 #ifndef TAUCS_CORE_GENERAL
-#ifdef TAUCS_CILK
+#if defined(TAUCS_CILK) || defined(TAUCS_TBB) /* Claude Dec 2026 */
+
+#ifdef TAUCS_TBB
+/*
+  Claude Dec 2026: TBB versions of the spawns in the recursive
+  BLAS routines below. C has no closures, so each spawned call
+  packs its arguments into a struct that a trampoline unpacks.
+*/
+
+static void
+taucs_cilk_gemm(char* transa, char* transb,
+		int* pm, int*  pn, int* pk,
+		taucs_real_datatype* alpha,
+		taucs_datatype *A, int *plda,
+		taucs_datatype *B, int *pldb,
+		taucs_real_datatype* beta,
+		taucs_datatype *C, int *pldc);
+static void
+taucs_cilk_herk(char* uplo, char* trans,
+		int*  pn, int* pk,
+		taucs_real_datatype* alpha,
+		taucs_datatype *A, int *plda,
+		taucs_real_datatype* beta,
+		taucs_datatype *C, int *pldc);
+static void
+taucs_cilk_trsm(char* side, char* uplo, char* transa, char* diag,
+		int*  pm, int* pn,
+		taucs_datatype* alpha,
+		taucs_datatype *A, int *plda,
+		taucs_datatype *B, int *pldb);
+
+typedef struct {
+  char* transa; char* transb;
+  int* pm; int* pn; int* pk;
+  taucs_real_datatype* alpha;
+  taucs_datatype* A; int* plda;
+  taucs_datatype* B; int* pldb;
+  taucs_real_datatype* beta;
+  taucs_datatype* C; int* pldc;
+} taucs_gemm_args;
+
+typedef struct {
+  char* uplo; char* trans;
+  int* pn; int* pk;
+  taucs_real_datatype* alpha;
+  taucs_datatype* A; int* plda;
+  taucs_real_datatype* beta;
+  taucs_datatype* C; int* pldc;
+} taucs_herk_args;
+
+typedef struct {
+  char* side; char* uplo; char* transa; char* diag;
+  int* pm; int* pn;
+  taucs_datatype* alpha;
+  taucs_datatype* A; int* plda;
+  taucs_datatype* B; int* pldb;
+} taucs_trsm_args;
+
+static void taucs_gemm_task(void* arg) {
+  taucs_gemm_args* a = (taucs_gemm_args*) arg;
+  taucs_cilk_gemm(a->transa,a->transb,a->pm,a->pn,a->pk,a->alpha,
+		  a->A,a->plda,a->B,a->pldb,a->beta,a->C,a->pldc);
+}
+
+static void taucs_herk_task(void* arg) {
+  taucs_herk_args* a = (taucs_herk_args*) arg;
+  taucs_cilk_herk(a->uplo,a->trans,a->pn,a->pk,a->alpha,
+		  a->A,a->plda,a->beta,a->C,a->pldc);
+}
+
+static void taucs_trsm_task(void* arg) {
+  taucs_trsm_args* a = (taucs_trsm_args*) arg;
+  taucs_cilk_trsm(a->side,a->uplo,a->transa,a->diag,a->pm,a->pn,a->alpha,
+		  a->A,a->plda,a->B,a->pldb);
+}
+#endif /* TAUCS_TBB */
 
 /*** GEMM ***/
 
@@ -122,6 +197,23 @@ taucs_cilk_gemm(char* transa, char* transb,
     int ldc = *pldc;
     /*fprintf(stderr,"GEMM N/2\n");*/
 
+#ifdef TAUCS_TBB
+    {
+      taucs_gemm_args a1 = { transa,transb, pm,&nhalf1,pk, alpha, A,plda, B,pldb, beta, C,pldc };
+      void* g = taucs_tbb_group_create();
+      taucs_tbb_group_spawn(g,taucs_gemm_task,&a1);
+      taucs_cilk_gemm(transa,transb,
+		      pm, &nhalf2, pk,
+		      alpha,
+		      A, plda,
+		      B + nhalf1, pldb,
+		      beta,
+		      C + nhalf1*ldc, pldc);
+      taucs_tbb_group_wait(g);
+      taucs_tbb_group_free(g);
+    }
+#else
+
     spawn taucs_cilk_gemm(transa,transb, 
 			  pm, &nhalf1, pk,
 			  alpha, 
@@ -139,6 +231,7 @@ taucs_cilk_gemm(char* transa, char* transb,
 			  beta,
 			  C + nhalf1*ldc, pldc);
     sync;
+#endif
     return;
   }
 
@@ -146,6 +239,23 @@ taucs_cilk_gemm(char* transa, char* transb,
     int mhalf1 = m/2;
     int mhalf2 = m-mhalf1;
     /*fprintf(stderr,"GEMM M/2\n");*/
+
+#ifdef TAUCS_TBB
+    {
+      taucs_gemm_args a1 = { transa,transb, &mhalf1,pn,pk, alpha, A,plda, B,pldb, beta, C,pldc };
+      void* g = taucs_tbb_group_create();
+      taucs_tbb_group_spawn(g,taucs_gemm_task,&a1);
+      taucs_cilk_gemm(transa,transb,
+		      &mhalf2, pn, pk,
+		      alpha,
+		      A + mhalf1, plda,
+		      B, pldb,
+		      beta,
+		      C + mhalf1, pldc);
+      taucs_tbb_group_wait(g);
+      taucs_tbb_group_free(g);
+    }
+#else
 
     spawn taucs_cilk_gemm(transa,transb, 
 			  &mhalf1, pn, pk,
@@ -163,6 +273,7 @@ taucs_cilk_gemm(char* transa, char* transb,
 			  beta,
 			  C + mhalf1, pldc);
     sync;
+#endif
     return;
   }
 
@@ -264,6 +375,25 @@ taucs_cilk_herk(char* uplo, char* trans,
     int nhalf1 = n/2;
     int nhalf2 = n-nhalf1;
     /*fprintf(stderr,"HERK N/2\n");*/
+#ifdef TAUCS_TBB
+    {
+      taucs_herk_args a1 = { uplo,trans, &nhalf1,pk, alpha, A,plda, beta, C,pldc };
+      taucs_gemm_args a2 = { "No Transpose","Conjugate", &nhalf2,&nhalf1,pk,
+			     &taucs_minusone_const, A+nhalf1,plda, A,plda,
+			     &taucs_one_const, C+nhalf1,pldc };
+      void* g = taucs_tbb_group_create();
+      taucs_tbb_group_spawn(g,taucs_herk_task,&a1);
+      taucs_tbb_group_spawn(g,taucs_gemm_task,&a2);
+      taucs_cilk_herk(uplo,trans,
+		      &nhalf2, pk,
+		      alpha,
+		      A + nhalf1, plda,
+		      beta,
+		      C + nhalf1*ldc + nhalf1, pldc);
+      taucs_tbb_group_wait(g);
+      taucs_tbb_group_free(g);
+    }
+#else
     spawn taucs_cilk_herk(uplo,trans, 
 			  &nhalf1, pk,
 			  alpha, 
@@ -287,6 +417,7 @@ taucs_cilk_herk(char* uplo, char* trans,
 			  C + nhalf1*ldc + nhalf1, pldc);
 
     sync;
+#endif
     return;
   }
 
@@ -362,6 +493,20 @@ taucs_cilk_trsm(char* side, char* uplo, char* transa, char* diag,
     int mhalf1 = m/2;
     int mhalf2 = m-mhalf1;
     /*fprintf(stderr,"TRSM M/2\n");*/
+#ifdef TAUCS_TBB
+    {
+      taucs_trsm_args a1 = { side,uplo,transa,diag, &mhalf1,pn, alpha, A,plda, B,pldb };
+      void* g = taucs_tbb_group_create();
+      taucs_tbb_group_spawn(g,taucs_trsm_task,&a1);
+      taucs_cilk_trsm(side,uplo,transa,diag,
+		      &mhalf2, pn,
+		      alpha,
+		      A, plda,
+		      B+mhalf1, pldb);
+      taucs_tbb_group_wait(g);
+      taucs_tbb_group_free(g);
+    }
+#else
     spawn taucs_cilk_trsm(side,uplo,transa,diag, 
 			  &mhalf1, pn,
 			  alpha, 
@@ -373,6 +518,7 @@ taucs_cilk_trsm(char* side, char* uplo, char* transa, char* diag,
 			  A, plda,
 			  B+mhalf1, pldb);
     sync;
+#endif
     return;
   } else {
     int lda = *plda;
@@ -1804,12 +1950,14 @@ static void extend_add_wrapper(supernodal_frontal_matrix * child_matrix,
 			       int * bitmap,
 			       int * fail) {
 
+  /* Claude fix Dec 2026: free the child, not *my_matrix_ptr; */
+  /* the caller frees my_matrix when it sees *fail. Freeing   */
+  /* it here too was a double free.                           */
   if (*fail) {
-    if (*my_matrix_ptr)
-      supernodal_frontal_free(*my_matrix_ptr);
+    supernodal_frontal_free(child_matrix);
     return;
   }
-  
+
   if (!is_root) {
     if (!(*my_matrix_ptr)) {
       *my_matrix_ptr = supernodal_frontal_create(v,sn_size,sn_up_size,rowind);
@@ -1825,6 +1973,67 @@ static void extend_add_wrapper(supernodal_frontal_matrix * child_matrix,
   /* moved outside "if !is_root"; Sivan 27 Feb 2002 */
   supernodal_frontal_free(child_matrix);
 }
+
+#ifdef TAUCS_TBB
+/*
+  Claude Dec 2026: TBB version of the extend-add inlet.
+  Each child of a supernode is factored by a task. When it
+  is done, the task adds the child's update matrix into the
+  parent's frontal matrix while holding the parent's lock,
+  so the additions are atomic, as in the Cilk inlet, and
+  happen in the order in which the children finish.
+*/
+
+static supernodal_frontal_matrix*
+recursive_multifrontal_supernodal_factor_llt(int sn,
+					     int is_root,
+					     int** bitmaps,
+					     taucs_ccs_matrix* A,
+					     supernodal_factor_matrix* snL,
+					     int* fail);
+
+typedef struct {
+  int    sn;
+  int    is_root;
+  int*   v;
+  int    sn_size;
+  int**  bitmaps;
+  taucs_ccs_matrix* A;
+  supernodal_factor_matrix* snL;
+  int*   fail;
+  supernodal_frontal_matrix** my_matrix_ptr;
+  void*  mutex;
+} sn_parent_args;
+
+typedef struct {
+  int    child;
+  sn_parent_args* p;
+} sn_child_args;
+
+static void sn_child_task(void* arg) {
+  sn_child_args*  a = (sn_child_args*) arg;
+  sn_parent_args* p = a->p;
+  supernodal_frontal_matrix* child_matrix;
+
+  child_matrix = recursive_multifrontal_supernodal_factor_llt(a->child,
+							      FALSE,
+							      p->bitmaps,
+							      p->A,p->snL,p->fail);
+
+  /* extend_add_wrapper does not spawn or wait, so it may hold the lock */
+  taucs_tbb_mutex_lock(p->mutex);
+  extend_add_wrapper(child_matrix,
+		     p->my_matrix_ptr,
+		     p->is_root,
+		     p->v,
+		     p->sn_size,
+		     p->snL->sn_up_size[p->sn],
+		     p->snL->sn_struct[p->sn],
+		     p->bitmaps[Self],
+		     p->fail);
+  taucs_tbb_mutex_unlock(p->mutex);
+}
+#endif /* TAUCS_TBB */
 
 cilk
 static supernodal_frontal_matrix*
@@ -1886,6 +2095,57 @@ recursive_multifrontal_supernodal_factor_llt(int sn,       /* this supernode */
     v = NULL; /* not used */
   }
 
+#ifdef TAUCS_TBB
+  /* Claude Dec 2026: spawn a task per child, then wait for all */
+  {
+    sn_parent_args p;
+    sn_child_args* c;
+    void* g;
+    int   nchildren = 0;
+    int   i;
+
+    for (child = first_child[sn]; child != -1; child = next_child[child]) nchildren++;
+
+    if (nchildren > 0) {
+      p.sn            = sn;
+      p.is_root       = is_root;
+      p.v             = v;
+      p.sn_size       = sn_size;
+      p.bitmaps       = bitmaps;
+      p.A             = A;
+      p.snL           = snL;
+      p.fail          = fail;
+      p.my_matrix_ptr = &my_matrix;
+      p.mutex         = taucs_tbb_mutex_create();
+
+      c = (sn_child_args*) taucs_malloc(nchildren * sizeof(sn_child_args));
+      if (!c || !(p.mutex)) {
+	taucs_free(c);
+	if (p.mutex) taucs_tbb_mutex_free(p.mutex);
+	*fail = TRUE;
+	return NULL;
+      }
+
+      g = taucs_tbb_group_create(); /* if NULL, the children run inline */
+      i = 0;
+      for (child = first_child[sn]; child != -1; child = next_child[child]) {
+	c[i].child = child;
+	c[i].p     = &p;
+	taucs_tbb_group_spawn(g,sn_child_task,&(c[i]));
+	i++;
+      }
+      if (taucs_tbb_group_wait(g)) *fail = TRUE;
+      taucs_tbb_group_free(g);
+      taucs_tbb_mutex_free(p.mutex);
+      taucs_free(c);
+
+      if (*fail) {
+	if (my_matrix) supernodal_frontal_free(my_matrix);
+	return NULL;
+      }
+    }
+  }
+#else
   for (child = first_child[sn]; child != -1; child = next_child[child]) {
     /* original non-cilk code: */
     /*
@@ -1941,6 +2201,7 @@ recursive_multifrontal_supernodal_factor_llt(int sn,       /* this supernode */
 #endif /* 0, old pre-cilk code */
   }
   sync;
+#endif /* TAUCS_TBB */
 
   /* in case we have no children, we allocate now */
   if (!is_root && !my_matrix) {

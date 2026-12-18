@@ -210,6 +210,8 @@ int taucs_linsolve(taucs_ccs_matrix* A,
   double opt_cilk_nproc= -1.0;
 #ifdef TAUCS_CILK
   int    local_context = FALSE;
+#elif defined(TAUCS_TBB)
+  int    local_context = FALSE; /* Claude Dec 2026 */
 #endif
 
   int    opt_factor    =  1;
@@ -428,6 +430,14 @@ int taucs_linsolve(taucs_ccs_matrix* A,
 	    opt_context = Cilk_init(&argc,argv);
 	    local_context = TRUE;
 	  }
+#elif defined(TAUCS_TBB)
+	  /* Claude Dec 2026: TBB threads run other tasks on their */
+	  /* stack while waiting, so we ask for more than Cilk's 2MB */
+	  if (!opt_context) {
+	    taucs_printf("taucs_ccs_linsolve: taucs_tbb_init\n");
+	    opt_context = taucs_tbb_init((int) opt_cilk_nproc,16*1024*1024);
+	    local_context = TRUE;
+	  }
 #endif
 
 	  if (!opt_numeric && opt_symbolic)
@@ -472,6 +482,10 @@ int taucs_linsolve(taucs_ccs_matrix* A,
 
 #ifdef TAUCS_CILK
 	  if (local_context) Cilk_terminate((CilkContext*) opt_context);
+#elif defined(TAUCS_TBB)
+	  /* reset, so the error path does not terminate twice */
+	  if (local_context) taucs_tbb_terminate(opt_context);
+	  local_context = FALSE;
 #endif
 	} else if (opt_ll || TRUE) { /* this will be the default LLT */
 	  taucs_printf("taucs_linsolve: starting IC LLT LL factorization\n");
@@ -609,6 +623,8 @@ release_and_return:
   taucs_printf("taucs_linsolve: an error occured, releasing resources and bailing out\n");
 #ifdef TAUCS_CILK
   if (local_context)  Cilk_terminate((CilkContext*) opt_context);
+#elif defined(TAUCS_TBB)
+  if (local_context)  taucs_tbb_terminate(opt_context);
 #endif
   taucs_free(rowperm);
   taucs_free(colperm);

@@ -12,6 +12,7 @@
 
 #ifdef TAUCS_CILK
 #undef TAUCS_C99_COMPLEX /* cilk2c can't process complex.h */
+#undef TAUCS_TBB /* Cilk takes precedence over TBB; Claude Dec 2026 */
 #endif
 
 #ifdef TAUCS_CORE_CILK
@@ -35,8 +36,15 @@
 #define spawn
 #define sync
 #define inlet
+#ifdef TAUCS_TBB
+/* the parallel sections are explicit TBB code; Claude Dec 2026 */
+#include "taucs_tbb.h"
+#define Self             taucs_tbb_thread_index()
+#define Cilk_active_size taucs_tbb_max_concurrency()
+#else
 #define Self 0
 #define Cilk_active_size 1
+#endif
 
 #define taucs_cilk
 #define taucs_spawn
