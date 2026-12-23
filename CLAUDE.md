@@ -8,10 +8,32 @@ and numerical behavior must be preserved.
 
 ## Documentation
 
-- The user manual is `doc/taucs.pdf` (there is no TeX source in the repo).
+- The user manual is `doc/taucs.pdf`.
   Read it with `pdftotext -layout doc/taucs.pdf -`. Chapter 2 covers the
   configuration/build system, variants and the test script; later chapters
   document the API.
+- Its source is `doc/taucs.lyx` (LyX 2.5 format; imported from the 2003 CVS
+  archive, see `CVS_IMPORT.md`), with `doc/title.eps` (title page) and
+  `doc/taucs.bib` (bibliography, only the cited entries). Edit it with LyX,
+  not by hand. The committed `doc/taucs.pdf` is the original 2003 build;
+  regenerate it only when the manual's content changes.
+- Building the manual needs LyX 2.5 or later (`brew install --cask lyx` on
+  macOS) and a TeX distribution with `pdflatex` and `bibtex` (e.g. MacTeX or
+  TeX Live). From the repository root:
+
+  ```
+  lyx -batch -E pdf2 /tmp/taucs.pdf doc/taucs.lyx    # build into /tmp
+  lyx -batch -E pdf2 doc/taucs.pdf  doc/taucs.lyx    # replace the manual
+  ```
+
+  `-E pdf2` runs pdflatex and bibtex in a temporary directory, so nothing
+  but the named PDF is written. The output should be 29 pages with no
+  undefined citations. The preamble uses the commercial Minion font only if
+  `minion.sty` is installed (the 2003 PDF, 30 pages, used it); otherwise the
+  text is in Computer Modern with Euler math. To see LaTeX errors, export the
+  LaTeX instead (`mkdir /tmp/m; lyx -batch -E pdflatex /tmp/m/taucs.tex
+  doc/taucs.lyx`, which also copies `taucs.bib` and the title image) and run
+  `pdflatex`, `bibtex`, `pdflatex`, `pdflatex` in `/tmp/m`.
 - `doc/cilk-mf.pdf` describes the Cilk-parallel multifrontal factorization.
 - `README.md` has the version history, feature list and license.
 
