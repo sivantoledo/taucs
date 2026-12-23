@@ -55,6 +55,15 @@ int main()
   }
 
   Xd =(double*)malloc((A->n)*sizeof(double));
+  /* Claude fix Dec 2026: the other vectors were never allocated */
+  Bd =(double*)malloc((A->n)*sizeof(double));
+  PXd=(double*)malloc((A->n)*sizeof(double));
+  PBd=(double*)malloc((A->n)*sizeof(double));
+  NXd=(double*)malloc((A->n)*sizeof(double));
+  if (!Xd || !Bd || !PXd || !PBd || !NXd) {
+    taucs_printf("Vector allocation failed\n");
+    return 1;
+  }
   for(i=0; i<A->n; i++) (Xd)[i]=(float)((double)random()/RAND_MAX);
   taucs_ccs_times_vec(A,Xd,Bd);
 
@@ -77,16 +86,25 @@ int main()
   }
 
   taucs_vec_permute(A->n,A->flags,Bd,PBd,perm);
-  taucs_supernodal_solve_llt(L,PBd,NXd); /* direct solver */
-  taucs_vec_ipermute(A->n,A->flags,PXd,NXd,perm);
+  /* Claude fix Dec 2026: the solution NXd comes first, the rhs PBd second */
+  taucs_supernodal_solve_llt(L,NXd,PBd); /* direct solver */
+  /* Claude fix Dec 2026: the solution NXd is the input, PXd the output */
+  taucs_vec_ipermute(A->n,A->flags,NXd,PXd,perm);
 
   {
     int one = 1;
     int i;
-  
-    for(i=0; i<A->n; i++) PXd[i] = NXd[i]-Xd[i];
-    taucs_printf("2-norm relative error %.2e \n",
-		 my_dnrm2(&(A->n),PXd,&one)/my_dnrm2(&(A->n),Xd,&one)); 
+    double relerr;
+
+    /* Claude fix Dec 2026: compare the unpermuted solution PXd with Xd */
+    for(i=0; i<A->n; i++) NXd[i] = PXd[i]-Xd[i];
+    relerr = my_dnrm2(&(A->n),NXd,&one)/my_dnrm2(&(A->n),Xd,&one);
+    taucs_printf("2-norm relative error %.2e \n",relerr);
+    /* Claude fix Dec 2026: fail if the error is too high, as test_linsolve does */
+    if (relerr > 1e-8) {
+      taucs_printf("test failed, error seems too high\n");
+      return 1;
+    }
   }
 
   taucs_printf("test succeeded\n");
