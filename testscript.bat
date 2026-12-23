@@ -80,6 +80,21 @@ echo = TEST FAILED (test_notimer) >> testscript.log
 :next_test_notimer
 echo =============== >> testscript.log
 echo =============== >> testscript.log
+echo = test_parallel_linsolve = >> testscript.log
+call configure in=progs\test_parallel_linsolve.c %*
+if exist obj\%TAUCS_LASTCONF% rmdir /S /Q obj\%TAUCS_LASTCONF%
+if exist lib\%TAUCS_LASTCONF% rmdir /S /Q lib\%TAUCS_LASTCONF%
+if exist bin\%TAUCS_LASTCONF%\test_parallel_linsolve.exe del /Q bin\%TAUCS_LASTCONF%\test_parallel_linsolve.exe
+nmake /F build\%TAUCS_LASTCONF%\makefile 
+bin\%TAUCS_LASTCONF%\test_parallel_linsolve >> testscript.log
+if errorlevel 1 goto :error_test_parallel_linsolve
+echo = TEST PASSED (test_parallel_linsolve) >> testscript.log
+goto :next_test_parallel_linsolve
+:error_test_parallel_linsolve
+echo = TEST FAILED (test_parallel_linsolve) >> testscript.log
+:next_test_parallel_linsolve
+echo =============== >> testscript.log
+echo =============== >> testscript.log
 echo = test_stack = >> testscript.log
 call configure in=progs\test_stack.c %*
 if exist obj\%TAUCS_LASTCONF% rmdir /S /Q obj\%TAUCS_LASTCONF%

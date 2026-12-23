@@ -72,6 +72,18 @@ echo = TEST FAILED test_notimer >> testscript.log
 fi
 echo =============== >> testscript.log
 echo =============== >> testscript.log
+echo = test_parallel_linsolve = >> testscript.log
+. ./configure in=progs/test_parallel_linsolve.c $*
+echo last conf is $TAUCS_LASTCONF >> testscript.log
+/bin/rm -rf obj/${TAUCS_LASTCONF:?} lib/${TAUCS_LASTCONF:?} bin/${TAUCS_LASTCONF:?}/test_parallel_linsolve
+make -f build/${TAUCS_LASTCONF}/makefile
+if bin/${TAUCS_LASTCONF}/test_parallel_linsolve >> testscript.log ; then
+echo = TEST PASSED test_parallel_linsolve >> testscript.log
+else
+echo = TEST FAILED test_parallel_linsolve >> testscript.log
+fi
+echo =============== >> testscript.log
+echo =============== >> testscript.log
 echo = test_stack = >> testscript.log
 . ./configure in=progs/test_stack.c $*
 echo last conf is $TAUCS_LASTCONF >> testscript.log
