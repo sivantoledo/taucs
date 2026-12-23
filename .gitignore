@@ -61,3 +61,10 @@ modules.order
 Module.symvers
 Mkfile.old
 dkms.conf
+
+# Editor autosave and backup files (e.g. LyX/emacs) -- Claude Dec 2026
+*~
+\#*#
+
+# Eclipse project file -- Claude Dec 2026
+.project
