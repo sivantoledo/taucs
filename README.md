@@ -1,6 +1,8 @@
 # TAUCS: a Library of Sparse Linear Solvers
 ### Sivan Toledo, with Doron Chen and Vladimir Rotkin
 
+**December 23, 2026****: Version 2.3** TBB support (essentially replaces Cilk) and numerous bug fixes, tested only on MacOS.
+
 **February 17, 2025****: Version 2.2.1** Brought version 2.2 to a state where it compiles and runs successfully under Windows and Linux (in Widnows without METIS).
 
 **September 4, 2003****: Version 2.2!** Multithreading using [Cilk](http://supertech.lcs.mit.edu/cilk/).
@@ -9,9 +11,9 @@
 
 **July 28, 2003****: Mathematica 5 now uses TAUCS!** More specifically, Mathematica uses TAUCS's direct sparse symmetric-positive-definite solver. You can access the solver using LinearSolve\[A,Method->Cholesky\] when A is a sparse SPD matrix. To the best of my knowledge, the solver is also used inside the interior-point linear-programming solver.
 
-**May 5, 2002****: New version (2.0)!** Complex direct solvers, choice of single or double precision, out-of-core sparse LU with partial pivoting. This version is almost, but now 100%, source-level compatible with earlier versions (we had to change the interface of 3 minor routines to support multiple precisions).  Also, quite a few memory leaks have been fixed.
+**May 5, 2002****: New version (2.0)!** Complex direct solvers, choice of single or double precision, out-of-core sparse LU with partial pivoting. This version is almost, but now 100%, source-level compatible with earlier versions (we had to change the interface of 3 minor routines to support multiple precisions). ï¿½Also, quite a few memory leaks have been fixed.
 
-**December 12, 2001****: New version!** Includes out-of-core sparse Cholesky, support-graph preconditioners, faster factorization routines,  faster construction of Vaidya’s preconditioners, and a few minors additions.
+**December 12, 2001****: New version!** Includes out-of-core sparse Cholesky, support-graph preconditioners, faster factorization routines,ï¿½ faster construction of Vaidyaï¿½s preconditioners, and a few minors additions.
 
 ### General
 
@@ -95,16 +97,16 @@ As of version 2.1, we distribute the code in 4 formats: zip and tarred-gzipped (
 
 Click to accept the above license and download:
 
-·       [Version 2.2 of the code, with external libraries, tgz format](2.2/taucs_full.tgz) (8MB)
+ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ [Version 2.2 of the code, with external libraries, tgz format](2.2/taucs_full.tgz) (8MB)
 
-·       [Version 2.2 of the code, with external libraries, zip format](2.2/taucs_full.zip) (8MB)
+ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ [Version 2.2 of the code, with external libraries, zip format](2.2/taucs_full.zip) (8MB)
 
-·       [Version 2.2 of the code, no external libraries, tgz format](2.2/taucs.tgz) (2MB)
+ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ [Version 2.2 of the code, no external libraries, tgz format](2.2/taucs.tgz) (2MB)
 
-·       [Version 2.2 of the code, no external libraries, zip format](2.2/taucs.zip) (2MB)
+ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ [Version 2.2 of the code, no external libraries, zip format](2.2/taucs.zip) (2MB)
 
-·       [Version 2.0](2.0/taucs.tar.gz)
+ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ [Version 2.0](2.0/taucs.tar.gz)
 
-·       [Version 1.0](1.0/taucs.tar.gz) (obsolete)
+ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ [Version 1.0](1.0/taucs.tar.gz) (obsolete)
 
 Last updated February 2025.
